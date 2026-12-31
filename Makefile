@@ -160,8 +160,10 @@ ${MANIFESTS}: ${CONTROLLER_GEN} ${GO_SRC}
 	$(CONTROLLER_GEN) $(CRD_OPTIONS) rbac:roleName=manager-role webhook paths="./api/..." paths="./controllers/..." applyconfiguration output:crd:artifacts:config=config/crd/bases
 
 # Run the Go fix modernizers against the code.
+# Keep ptr.To on the 2.35 maintenance line. The pinned linter misreads
+# Go 1.26's new(value) as an unused value after automatic conversion.
 fix:
-	go list ./... | grep -v '/e2e/chaos-mesh/' | xargs go fix
+	go list ./... | grep -v '/e2e/chaos-mesh/' | xargs go fix -newexpr=false
 
 # Run go fmt against code
 fmt: deps fix bin/fmt_check
