@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - main
+      - 'branch-*'
   pull_request:
 
 permissions:
@@ -150,3 +151,16 @@ jobs:
           context: ${{ matrix.context }}
           file: ${{ matrix.file }}
           platforms: linux/amd64,linux/arm64
+
+  integration-success:
+    name: Operator integration checks
+    if: always()
+    needs: [lint-go, build, testing, build_images]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require every integration job to pass
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$RESULTS"
+          jq -e 'all(.[]; .result == "success")' <<< "$RESULTS"
