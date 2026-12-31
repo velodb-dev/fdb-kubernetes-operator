@@ -5,6 +5,9 @@ on:
       - main
   pull_request:
 
+permissions:
+  contents: read
+
 env:
   FDB_VER: "7.1.67"
 
@@ -46,14 +49,14 @@ jobs:
     - name: Fetch all tags
       run: git fetch --force --tags
     - name: Free disk space
-      run: bash ${GITHUB_WORKSPACE}/scripts/free_disk_space.sh
+      run: bash "$GITHUB_WORKSPACE/scripts/free_disk_space.sh"
     - name: Get dependencies
       env:
         KIND_VER: "v0.29.0"
       run: |
         # Only download all dependencies
         curl -L --fail "https://github.com/apple/foundationdb/releases/download/${FDB_VER}/foundationdb-clients_${FDB_VER}-1_amd64.deb" -o fdb.deb
-        curl -Lo kind https://kind.sigs.k8s.io/dl/${KIND_VER}/kind-linux-amd64
+        curl -Lo kind "https://kind.sigs.k8s.io/dl/${KIND_VER}/kind-linux-amd64"
     - name: Install dependencies
       env:
         KUBE_VERSION: ${{ matrix.kubever }}
@@ -66,7 +69,7 @@ jobs:
         ./e2e/scripts/start_kind_cluster.sh
     #  https://github.com/goreleaser/goreleaser/issues/1311
     - name: Get current semver tag
-      run: echo "GORELEASER_CURRENT_TAG=$(git describe --tags --match "v*" --abbrev=0)" >> $GITHUB_ENV
+      run: echo "GORELEASER_CURRENT_TAG=$(git describe --tags --match "v*" --abbrev=0)" >> "$GITHUB_ENV"
     - name: Check for uncommitted changes
       env:
         # Don't run any tests we run them in the next step
@@ -120,21 +123,16 @@ jobs:
       run: |
         make test
   build_images:
-    name: Build Docker images
+    name: Build ${{ matrix.image }}
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        image:
-          - fdb-kubernetes-operator
-          - fdb-data-loader
         include:
           - image: fdb-kubernetes-operator
             context: ./
-            name: foundationdb/fdb-kubernetes-operator
             file: ./Dockerfile
           - image: fdb-data-loader
             context: ./sample-apps/data-loader
-            name: foundationdb/fdb-data-loader
             file: ./sample-apps/data-loader/Dockerfile
     steps:
       - name: Check out the repo
@@ -143,30 +141,12 @@ jobs:
         uses: docker/setup-qemu-action@06116385d9baf250c9f4dcb4858b16962ea869c3 # v4.1.0
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@d7f5e7f509e45cec5c76c4d5afdd7de93d0b3df5 # v4.1.0
-      - name: Login to DockerHub
-        if: github.ref == 'refs/heads/main'
-        uses: docker/login-action@650006c6eb7dba73a995cc03b0b2d7f5ca915bee # v4.2.0
-        with:
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
       - name: Build image
         uses: docker/build-push-action@f9f3042f7e2789586610d6e8b85c8f03e5195baf # v7.2.0
         with:
           build-args: |
             TAG=${{ github.sha }}
-          push: ${{ github.ref == 'refs/heads/main' }}
+          push: false
           context: ${{ matrix.context }}
-          tags: ${{ matrix.name }}:latest
           file: ${{ matrix.file }}
           platforms: linux/amd64,linux/arm64
-#      Disable trivy for now as it reports already fixed vulnerabilites
-#      - name: Run Trivy vulnerability scanner
-#        if: ${{ matrix.name == 'foundationdb/fdb-kubernetes-operator' }}
-#        uses: aquasecurity/trivy-action@master
-#        with:
-#          image-ref: "docker.io/${{ matrix.name }}:latest"
-#          format: 'table'
-#          exit-code: '1'
-#          ignore-unfixed: true
-#          vuln-type: 'os,library'
-#          severity: 'CRITICAL,HIGH'
